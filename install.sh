@@ -3,6 +3,25 @@ set -euo pipefail
 
 SRC_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 INSTALL_DIR="${ORCA_CODEX_FOLLOW_DIR:-$HOME/.local/orca-codex-follow}"
+ONLY_DIRS="${ORCA_CODEX_FOLLOW_DIRS:-}"
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --dirs)
+      shift
+      [ "$#" -gt 0 ] || { echo "--dirs requires a colon-separated list" >&2; exit 2; }
+      ONLY_DIRS="$1"
+      ;;
+    --dirs=*)
+      ONLY_DIRS="${1#--dirs=}"
+      ;;
+    *)
+      echo "Unknown option: $1" >&2
+      exit 2
+      ;;
+  esac
+  shift
+done
 BIN_DIR="$INSTALL_DIR/bin"
 WRAPPER="$BIN_DIR/codex"
 MARKER="# >>> orca-codex-follow >>>"
@@ -49,6 +68,13 @@ if [ -n "$REAL_CODEX" ]; then
   echo "Real codex: $REAL_CODEX"
 else
   echo "Warning: real codex not found now; the wrapper will search PATH at runtime." >&2
+fi
+
+if [ -n "$ONLY_DIRS" ]; then
+  {
+    printf 'ORCA_CODEX_FOLLOW_DIRS=%s\n' "$ONLY_DIRS"
+  } > "$INSTALL_DIR/config"
+  echo "Only follows Orca in: $ONLY_DIRS"
 fi
 
 add_block() {

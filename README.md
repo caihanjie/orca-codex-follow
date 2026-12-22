@@ -16,6 +16,7 @@ When you run `codex` outside Orca, Codex normally uses `~/.codex` (the "system" 
 3. If Orca is not running or the selected account is `system`, it falls back to normal `~/.codex`.
 4. `ORCA_CODEX_FOLLOW=0` disables the wrapper for one command.
 5. `ORCA_CODEX_ACCOUNT=<id|system>` forces a specific account regardless of Orca's selection.
+6. `ORCA_CODEX_FOLLOW_DIRS` (or `./install.sh --dirs <colon-separated paths>`) restricts following to launches started under those directories; anywhere else behaves like normal `codex`.
 
 ## Install
 
@@ -35,6 +36,14 @@ codex --version
 ```
 
 The wrapper is installed to `~/.local/orca-codex-follow/bin/codex`, and that directory is prepended to `PATH` in your shell rc file. The real codex path is saved to `~/.local/orca-codex-follow/real-codex`.
+
+Restrict following to certain working directories (e.g. only hosts where you want this behavior):
+
+```bash
+./install.sh --dirs "/mnt/data/hj:$HOME/.orca"
+```
+
+This writes `ORCA_CODEX_FOLLOW_DIRS` into `~/.local/orca-codex-follow/config`. Matching is by resolved current working directory prefix.
 
 ## Usage
 

@@ -56,6 +56,47 @@ if [ "${ORCA_CODEX_FOLLOW:-1}" = "0" ] || [ -n "${CODEX_HOME:-}" ]; then
   exec "$REAL_CODEX" "$@"
 fi
 
+if [ -f "$INSTALL_DIR/config" ]; then
+  while IFS='=' read -r key value; do
+    case "$key" in
+      ORCA_CODEX_FOLLOW_DIRS)
+        if [ -z "${ORCA_CODEX_FOLLOW_DIRS:-}" ]; then
+          ORCA_CODEX_FOLLOW_DIRS="$value"
+        fi
+        ;;
+      ORCA_CLI_BIN)
+        if [ -z "${ORCA_CLI_BIN:-}" ]; then
+          ORCA_CLI_BIN="$value"
+        fi
+        ;;
+    esac
+  done < "$INSTALL_DIR/config"
+fi
+
+in_allowed_dirs() {
+  local allowed="${ORCA_CODEX_FOLLOW_DIRS:-}"
+  [ -n "$allowed" ] || return 0
+  local cwd root resolved_root
+  cwd=$(pwd -P)
+  local IFS=:
+  for root in $allowed; do
+    [ -n "$root" ] || continue
+    case "$root" in
+      "~") root="$HOME" ;;
+      "~/"*) root="$HOME/${root#\~/}" ;;
+    esac
+    resolved_root=$(cd "$root" 2>/dev/null && pwd -P) || continue
+    case "$cwd" in
+      "$resolved_root"|"$resolved_root"/*) return 0 ;;
+    esac
+  done
+  return 1
+}
+
+if ! in_allowed_dirs; then
+  exec "$REAL_CODEX" "$@"
+fi
+
 find_orca_cli() {
   if [ -n "${ORCA_CLI_BIN:-}" ] && [ -x "${ORCA_CLI_BIN}" ]; then
     printf '%s\n' "$ORCA_CLI_BIN"
