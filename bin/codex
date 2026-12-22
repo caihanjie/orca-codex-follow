@@ -3,7 +3,7 @@
 # - If CODEX_HOME is already set (e.g. inside an Orca pane), pass through unchanged.
 # - Otherwise ask Orca for its active Codex account and point CODEX_HOME at its
 #   managed home (~/.orca/codex-accounts/<id>/home or the macOS equivalent).
-# - If Orca is not running or "system" is selected, fall back to the normal ~/.codex.
+# - Use the normal ~/.codex only when Orca explicitly selects system.
 set -euo pipefail
 
 SELF_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -139,34 +139,33 @@ find_orca_root() {
 }
 
 parse_active_account() {
-  local json
-  json=$1
   if command -v python3 >/dev/null 2>&1; then
-    printf '%s' "$json" | python3 -c '
+    python3 -c '
 import json, sys
-try:
-    d = json.load(sys.stdin)
-    a = d.get("result", {}).get("codex", {}) or d.get("codex", {})
-    aid = a.get("activeAccountId") or ""
-    print(aid if isinstance(aid, str) else "")
-except Exception:
-    print("")
-' 2>/dev/null
-    return 0
+d = json.load(sys.stdin)
+r = d["result"]
+if "codex" in r:
+    r = r["codex"]
+aid = r["activeAccountId"]
+if aid is None or aid == "":
+    print("system")
+elif isinstance(aid, str):
+    print(aid)
+else:
+    sys.exit(1)
+'
+  elif command -v node >/dev/null 2>&1; then
+    node -e '
+const d = JSON.parse(require("fs").readFileSync(0, "utf8"));
+const r = d.result.codex || d.result;
+const id = r.activeAccountId;
+if (id === null || id === "") console.log("system");
+else if (typeof id === "string") console.log(id);
+else process.exit(1);
+'
+  else
+    return 1
   fi
-  if command -v node >/dev/null 2>&1; then
-    printf '%s' "$json" | node -e '
-let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{
-  try {
-    const d=JSON.parse(s);
-    const a=(d.result&&d.result.codex)||d.codex||{};
-    const id=a.activeAccountId||"";
-    console.log(typeof id==="string"?id:"");
-  } catch { console.log(""); }
-});' 2>/dev/null
-    return 0
-  fi
-  printf '%s' "$json" | sed -n 's/.*"activeAccountId"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1
 }
 
 run_with_timeout() {
@@ -181,31 +180,31 @@ run_with_timeout() {
   fi
 }
 
-forced="${ORCA_CODEX_ACCOUNT:-}"
-if [ "$forced" = "system" ]; then
-  account_id=""
-elif [ -n "$forced" ]; then
-  account_id="$forced"
-else
-  account_id=""
-  ORCA_CLI=$(find_orca_cli || true)
-  if [ -n "${ORCA_CLI:-}" ]; then
-    json=$(run_with_timeout 5 "$ORCA_CLI" account list --json 2>/dev/null || true)
-    if [ -n "$json" ]; then
-      account_id=$(parse_active_account "$json" || true)
-    fi
-  fi
+follow_error() {
+  echo "orca-codex-follow: $*; check Orca account selection." >&2
+  exit 1
+}
+
+account_id="${ORCA_CODEX_ACCOUNT:-}"
+if [ -z "$account_id" ]; then
+  ORCA_CLI=$(find_orca_cli) || follow_error "Orca CLI unavailable"
+  json=$(run_with_timeout 5 "$ORCA_CLI" account list --agent codex --json 2>/dev/null) ||
+    follow_error "cannot read Orca's active Codex account"
+  account_id=$(printf '%s' "$json" | parse_active_account 2>/dev/null) ||
+    follow_error "invalid Orca account response"
 fi
 
-if [ -n "$account_id" ]; then
-  ORCA_ROOT=$(find_orca_root || true)
-  if [ -n "${ORCA_ROOT:-}" ]; then
-    candidate="$ORCA_ROOT/codex-accounts/$account_id/home"
-    marker="$candidate/.orca-managed-home"
-    if [ -d "$candidate" ] && [ -f "$marker" ] && [ "$(tr -d '[:space:]' < "$marker")" = "$account_id" ]; then
-      export CODEX_HOME="$candidate"
-    fi
+if [ "$account_id" != "system" ]; then
+  case "$account_id" in
+    ""|.|..|*/*) follow_error "invalid account identifier" ;;
+  esac
+  ORCA_ROOT=$(find_orca_root) || follow_error "Orca account directory unavailable"
+  candidate="$ORCA_ROOT/codex-accounts/$account_id/home"
+  marker="$candidate/.orca-managed-home"
+  if [ ! -d "$candidate" ] || [ ! -f "$marker" ] || [ "$(tr -d '[:space:]' < "$marker")" != "$account_id" ]; then
+    follow_error "selected managed home unavailable"
   fi
+  export CODEX_HOME="$candidate"
 fi
 
 exec "$REAL_CODEX" "$@"

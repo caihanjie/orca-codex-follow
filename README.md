@@ -13,7 +13,7 @@ When you run `codex` outside Orca, Codex normally uses `~/.codex` (the "system" 
 
 1. If `CODEX_HOME` is already set (for example inside an Orca pane), the wrapper passes through unchanged.
 2. If Orca is running and has a managed Codex account selected, `CODEX_HOME` is set to that account's managed home.
-3. If Orca is not running or the selected account is `system`, it falls back to normal `~/.codex`.
+3. If Orca explicitly selects `system`, the wrapper uses normal `~/.codex`. If the selection or managed home cannot be read, the launch fails with an error.
 4. `ORCA_CODEX_FOLLOW=0` disables the wrapper for one command.
 5. `ORCA_CODEX_ACCOUNT=<id|system>` forces a specific account regardless of Orca's selection.
 6. `ORCA_CODEX_FOLLOW_DIRS` (or `./install.sh --dirs <colon-separated paths>`) restricts following to launches started under those directories; anywhere else behaves like normal `codex`.
