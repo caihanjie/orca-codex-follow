@@ -1,0 +1,163 @@
+#!/usr/bin/env bash
+# Make plain `codex` follow Orca's currently selected Codex account.
+# - If CODEX_HOME is already set (e.g. inside an Orca pane), pass through unchanged.
+# - Otherwise ask Orca for its active Codex account and point CODEX_HOME at its
+#   managed home (~/.orca/codex-accounts/<id>/home or the macOS equivalent).
+# - If Orca is not running or "system" is selected, fall back to the normal ~/.codex.
+set -euo pipefail
+
+SELF_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+INSTALL_DIR=$(cd "$SELF_DIR/.." && pwd)
+
+resolve_real_codex() {
+  if [ -n "${CODEX_REAL_BIN:-}" ] && [ -x "${CODEX_REAL_BIN}" ]; then
+    printf '%s\n' "$CODEX_REAL_BIN"
+    return 0
+  fi
+  if [ -f "$INSTALL_DIR/real-codex" ]; then
+    local saved
+    saved=$(cat "$INSTALL_DIR/real-codex" 2>/dev/null || true)
+    if [ -n "$saved" ] && [ -x "$saved" ]; then
+      printf '%s\n' "$saved"
+      return 0
+    fi
+  fi
+  local IFS=:
+  local d
+  for d in $PATH; do
+    [ -n "$d" ] || continue
+    [ "$d" = "$SELF_DIR" ] && continue
+    if [ -x "$d/codex" ] && [ ! -d "$d/codex" ]; then
+      printf '%s\n' "$d/codex"
+      return 0
+    fi
+  done
+  local c
+  for c in \
+    "$HOME/.local/bin/codex" \
+    "/opt/homebrew/bin/codex" \
+    "/usr/local/bin/codex" \
+    "/usr/bin/codex" \
+    "$HOME/.codex/packages/standalone/current/bin/codex"; do
+    if [ -x "$c" ] && [ ! -d "$c" ]; then
+      printf '%s\n' "$c"
+      return 0
+    fi
+  done
+  return 1
+}
+
+if ! REAL_CODEX=$(resolve_real_codex); then
+  echo "orca-codex-follow: cannot find the real codex binary. Set CODEX_REAL_BIN=/path/to/codex." >&2
+  exit 127
+fi
+
+if [ "${ORCA_CODEX_FOLLOW:-1}" = "0" ] || [ -n "${CODEX_HOME:-}" ]; then
+  exec "$REAL_CODEX" "$@"
+fi
+
+find_orca_cli() {
+  if [ -n "${ORCA_CLI_BIN:-}" ] && [ -x "${ORCA_CLI_BIN}" ]; then
+    printf '%s\n' "$ORCA_CLI_BIN"
+    return 0
+  fi
+  local c
+  for c in \
+    "$HOME/.orca/cli/bin/orca" \
+    "/Applications/Orca.app/Contents/Resources/cli/bin/orca" \
+    "/Applications/Orca.app/Contents/MacOS/orca"; do
+    if [ -x "$c" ]; then
+      printf '%s\n' "$c"
+      return 0
+    fi
+  done
+  command -v orca 2>/dev/null || return 1
+}
+
+find_orca_root() {
+  local c
+  for c in \
+    "${ORCA_USER_DATA_PATH:-}" \
+    "$HOME/Library/Application Support/orca" \
+    "${XDG_CONFIG_HOME:-$HOME/.config}/orca" \
+    "$HOME/.orca"; do
+    [ -n "$c" ] || continue
+    if [ -d "$c/codex-accounts" ]; then
+      printf '%s\n' "$c"
+      return 0
+    fi
+  done
+  return 1
+}
+
+parse_active_account() {
+  local json
+  json=$1
+  if command -v python3 >/dev/null 2>&1; then
+    printf '%s' "$json" | python3 -c '
+import json, sys
+try:
+    d = json.load(sys.stdin)
+    a = d.get("result", {}).get("codex", {}) or d.get("codex", {})
+    aid = a.get("activeAccountId") or ""
+    print(aid if isinstance(aid, str) else "")
+except Exception:
+    print("")
+' 2>/dev/null
+    return 0
+  fi
+  if command -v node >/dev/null 2>&1; then
+    printf '%s' "$json" | node -e '
+let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{
+  try {
+    const d=JSON.parse(s);
+    const a=(d.result&&d.result.codex)||d.codex||{};
+    const id=a.activeAccountId||"";
+    console.log(typeof id==="string"?id:"");
+  } catch { console.log(""); }
+});' 2>/dev/null
+    return 0
+  fi
+  printf '%s' "$json" | sed -n 's/.*"activeAccountId"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1
+}
+
+run_with_timeout() {
+  local secs="$1"
+  shift
+  if command -v timeout >/dev/null 2>&1; then
+    timeout "$secs" "$@"
+  elif command -v gtimeout >/dev/null 2>&1; then
+    gtimeout "$secs" "$@"
+  else
+    "$@"
+  fi
+}
+
+forced="${ORCA_CODEX_ACCOUNT:-}"
+if [ "$forced" = "system" ]; then
+  account_id=""
+elif [ -n "$forced" ]; then
+  account_id="$forced"
+else
+  account_id=""
+  ORCA_CLI=$(find_orca_cli || true)
+  if [ -n "${ORCA_CLI:-}" ]; then
+    json=$(run_with_timeout 5 "$ORCA_CLI" account list --json 2>/dev/null || true)
+    if [ -n "$json" ]; then
+      account_id=$(parse_active_account "$json" || true)
+    fi
+  fi
+fi
+
+if [ -n "$account_id" ]; then
+  ORCA_ROOT=$(find_orca_root || true)
+  if [ -n "${ORCA_ROOT:-}" ]; then
+    candidate="$ORCA_ROOT/codex-accounts/$account_id/home"
+    marker="$candidate/.orca-managed-home"
+    if [ -d "$candidate" ] && [ -f "$marker" ] && [ "$(tr -d '[:space:]' < "$marker")" = "$account_id" ]; then
+      export CODEX_HOME="$candidate"
+    fi
+  fi
+fi
+
+exec "$REAL_CODEX" "$@"

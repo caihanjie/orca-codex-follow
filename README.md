@@ -1,0 +1,60 @@
+# orca-codex-follow
+
+Make a plain terminal `codex` follow Orca's currently selected Codex account.
+
+Orca stores each managed Codex account in an isolated home:
+
+- Linux: `~/.orca/codex-accounts/<account-id>/home` (or `$ORCA_USER_DATA_PATH/codex-accounts/...`, or `~/.config/orca/...`)
+- macOS: `~/Library/Application Support/orca/codex-accounts/<account-id>/home`
+
+When you run `codex` outside Orca, Codex normally uses `~/.codex` (the "system" account), which is independent of Orca's selection. This wrapper reads Orca's active Codex account and sets `CODEX_HOME` accordingly before launching the real `codex`.
+
+## Behavior
+
+1. If `CODEX_HOME` is already set (for example inside an Orca pane), the wrapper passes through unchanged.
+2. If Orca is running and has a managed Codex account selected, `CODEX_HOME` is set to that account's managed home.
+3. If Orca is not running or the selected account is `system`, it falls back to normal `~/.codex`.
+4. `ORCA_CODEX_FOLLOW=0` disables the wrapper for one command.
+5. `ORCA_CODEX_ACCOUNT=<id|system>` forces a specific account regardless of Orca's selection.
+
+## Install
+
+Linux / macOS:
+
+```bash
+git clone https://github.com/caihanjie/orca-codex-follow.git
+cd orca-codex-follow
+./install.sh
+```
+
+Then open a new terminal and verify:
+
+```bash
+which codex
+codex --version
+```
+
+The wrapper is installed to `~/.local/orca-codex-follow/bin/codex`, and that directory is prepended to `PATH` in your shell rc file. The real codex path is saved to `~/.local/orca-codex-follow/real-codex`.
+
+## Usage
+
+Switch the account in Orca's status bar, or:
+
+```bash
+orca account select --agent codex --account you@example.com
+orca account select --agent codex --account system
+```
+
+New terminal `codex` launches then follow the active account automatically.
+
+## Notes
+
+- Does not copy or share `auth.json` between machines. Each login remains independent.
+- Orca panes keep their own per-pane account because they already set `CODEX_HOME`.
+- Requires the Orca CLI to be reachable at `~/.orca/cli/bin/orca`, `/Applications/Orca.app/...`, or `orca` in `PATH`; override with `ORCA_CLI_BIN`.
+
+## Uninstall
+
+```bash
+./uninstall.sh
+```
