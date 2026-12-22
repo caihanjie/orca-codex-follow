@@ -52,6 +52,14 @@ if ! REAL_CODEX=$(resolve_real_codex); then
   exit 127
 fi
 
+warn_token_alert() {
+  local alert_file="${XDG_STATE_HOME:-$HOME/.local/state}/codex-token-sync/alert.txt"
+  if [ -s "$alert_file" ]; then
+    cat "$alert_file" >&2
+  fi
+}
+warn_token_alert
+
 if [ "${ORCA_CODEX_FOLLOW:-1}" = "0" ] || [ -n "${CODEX_HOME:-}" ]; then
   exec "$REAL_CODEX" "$@"
 fi
