@@ -36,7 +36,7 @@ find_real_codex() {
   for d in $PATH; do
     [ -n "$d" ] || continue
     [ "$d" = "$self" ] && continue
-    if [ -x "$d/codex" ] && [ ! -d "$d/codex" ]; then
+    if [ -x "$d/codex" ] && [ ! -d "$d/codex" ] && [ ! "$d/codex" -ef "$WRAPPER" ]; then
       printf '%s\n' "$d/codex"
       return 0
     fi
@@ -48,7 +48,7 @@ find_real_codex() {
     "/usr/local/bin/codex" \
     "/usr/bin/codex" \
     "$HOME/.codex/packages/standalone/current/bin/codex"; do
-    if [ -x "$c" ] && [ ! -d "$c" ]; then
+    if [ -x "$c" ] && [ ! -d "$c" ] && [ ! "$c" -ef "$WRAPPER" ]; then
       printf '%s\n' "$c"
       return 0
     fi
@@ -56,7 +56,16 @@ find_real_codex() {
   return 1
 }
 
-REAL_CODEX=$(find_real_codex "$BIN_DIR" || true)
+REAL_CODEX=""
+if [ -f "$INSTALL_DIR/real-codex" ]; then
+  saved=$(cat "$INSTALL_DIR/real-codex")
+  if [ -x "$saved" ] && [ ! "$saved" -ef "$WRAPPER" ]; then
+    REAL_CODEX="$saved"
+  fi
+fi
+if [ -z "$REAL_CODEX" ]; then
+  REAL_CODEX=$(find_real_codex "$BIN_DIR" || true)
+fi
 if [ -n "$REAL_CODEX" ] && [ "$(cd "$(dirname "$REAL_CODEX")" && pwd)/$(basename "$REAL_CODEX")" = "$WRAPPER" ]; then
   REAL_CODEX=""
 fi

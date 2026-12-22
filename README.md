@@ -62,6 +62,20 @@ New terminal `codex` launches then follow the active account automatically.
 - Orca panes keep their own per-pane account because they already set `CODEX_HOME`.
 - Requires the Orca CLI to be reachable at `~/.orca/cli/bin/orca`, `/Applications/Orca.app/...`, or `orca` in `PATH`; override with `ORCA_CLI_BIN`.
 
+## PATH-independent entry on Mac
+
+The Mac installation also points `~/.local/bin/codex` to the wrapper.
+Orca terminals that were opened before the PATH block was added can then
+resolve the wrapper through `~/.local/bin`. This covers `codex resume`
+as well as a fresh session. An explicit `CODEX_HOME` still takes
+precedence, including one assigned by Orca.
+
+The wrapper's `real-codex` file points to
+`~/.local/bin/codex-ds-current`, which links to the custom binary. Upgrades
+replace that link. For rollback or before uninstalling, restore
+`~/.local/bin/codex` to the desired real binary using the host's
+`CHANGELOG_system.md`.
+
 ## Uninstall
 
 ```bash

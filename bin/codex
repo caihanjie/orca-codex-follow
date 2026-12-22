@@ -6,18 +6,26 @@
 # - Use the normal ~/.codex only when Orca explicitly selects system.
 set -euo pipefail
 
-SELF_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+self=${BASH_SOURCE[0]}
+while [ -L "$self" ]; do
+  link=$(readlink "$self")
+  case "$link" in
+    /*) self="$link" ;;
+    *) self="$(dirname "$self")/$link" ;;
+  esac
+done
+SELF_DIR=$(cd "$(dirname "$self")" && pwd)
 INSTALL_DIR=$(cd "$SELF_DIR/.." && pwd)
 
 resolve_real_codex() {
-  if [ -n "${CODEX_REAL_BIN:-}" ] && [ -x "${CODEX_REAL_BIN}" ]; then
+  if [ -n "${CODEX_REAL_BIN:-}" ] && [ -x "${CODEX_REAL_BIN}" ] && [ ! "${CODEX_REAL_BIN}" -ef "$self" ]; then
     printf '%s\n' "$CODEX_REAL_BIN"
     return 0
   fi
   if [ -f "$INSTALL_DIR/real-codex" ]; then
     local saved
     saved=$(cat "$INSTALL_DIR/real-codex" 2>/dev/null || true)
-    if [ -n "$saved" ] && [ -x "$saved" ]; then
+    if [ -n "$saved" ] && [ -x "$saved" ] && [ ! "$saved" -ef "$self" ]; then
       printf '%s\n' "$saved"
       return 0
     fi
@@ -27,7 +35,7 @@ resolve_real_codex() {
   for d in $PATH; do
     [ -n "$d" ] || continue
     [ "$d" = "$SELF_DIR" ] && continue
-    if [ -x "$d/codex" ] && [ ! -d "$d/codex" ]; then
+    if [ -x "$d/codex" ] && [ ! -d "$d/codex" ] && [ ! "$d/codex" -ef "$self" ]; then
       printf '%s\n' "$d/codex"
       return 0
     fi
@@ -39,7 +47,7 @@ resolve_real_codex() {
     "/usr/local/bin/codex" \
     "/usr/bin/codex" \
     "$HOME/.codex/packages/standalone/current/bin/codex"; do
-    if [ -x "$c" ] && [ ! -d "$c" ]; then
+    if [ -x "$c" ] && [ ! -d "$c" ] && [ ! "$c" -ef "$self" ]; then
       printf '%s\n' "$c"
       return 0
     fi
