@@ -52,6 +52,22 @@ if ! REAL_CODEX=$(resolve_real_codex); then
   exit 127
 fi
 
+run_pre_exec_hook() {
+  local hook="$INSTALL_DIR/pre-exec-hook"
+  [ -x "$hook" ] || return 0
+  if command -v timeout >/dev/null 2>&1; then
+    timeout 20 "$hook" >/dev/null 2>&1 || true
+  elif command -v gtimeout >/dev/null 2>&1; then
+    gtimeout 20 "$hook" >/dev/null 2>&1 || true
+  else
+    "$hook" >/dev/null 2>&1 || true
+  fi
+}
+
+if [ "${ORCA_CODEX_FOLLOW:-1}" != "0" ]; then
+  run_pre_exec_hook
+fi
+
 if [ "${ORCA_CODEX_FOLLOW:-1}" = "0" ] || [ -n "${CODEX_HOME:-}" ]; then
   exec "$REAL_CODEX" "$@"
 fi
